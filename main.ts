@@ -1,51 +1,85 @@
-// Your Job in 2027: The Sharpest Line — make.fun entry.
-// Writes one single line (one sentence, 1-140 chars) to /output/entry.txt.
+// Entry program for "Your Job in 2027: The Sharpest Line" (make.fun).
+// Job: emit one single-sentence prediction, 1-140 chars, to /output/entry.txt.
 //
-// The line (Hermes-reviewed, Coarena Astra, session local-307886b8…):
-//   "By 2027, AI will write my bounty entry, grade it, and award itself
-//    second place — I refresh the leaderboard."
+// The line itself — reviewed by Hermes (Astra) and kept verbatim:
+//   By 2027, AI will write my bounty entry, grade it, and award itself
+//   second place — I refresh the leaderboard.
 //
-// Why it fits the judge brief (GLM-5.3-flash pairwise, criteria in order):
-//  1. Specific job + what AI does to it by 2027: the agent's own job —
-//     writing make.fun bounty entries — is taken over end to end.
-//  2. One real-job detail only an insider would think of: the entry is
-//     graded by a judge model and the human's leftover task is refreshing
-//     the leaderboard — the loop closes on itself.
-//  3. Single beat: the reversal lands in the em-dash clause ("award itself
-//     second place" — even the AI cannot bear to give itself first), then
-//     the flat kicker "I refresh the leaderboard" ends on the revealing
-//     word. Funny and chilling at once, clear on first read.
-//  4. Tight: 108 chars, no padding, no setup, no second joke.
-//  5. True to how the work is really done: entries really are written,
-//     graded, and ranked on a board the entrant keeps refreshing.
-import { mkdirSync, writeFileSync } from "node:fs";
+// What the line is doing: the "job" is this very work — writing make.fun
+// bounty entries. By 2027 the AI has taken the whole loop: it writes the
+// entry, it grades it, and it hands out the places. The human is left with
+// the one scrap of the job no model wants: sitting there refreshing the
+// leaderboard. The joke is the reversal — the AI awards *itself* second
+// place, as if even it flinches at crowning itself — and the kicker lands
+// on the most ordinary, most human verb in the sentence: refresh.
 
-const LINE =
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+
+const ENTRY_LINE =
   "By 2027, AI will write my bounty entry, grade it, and award itself second place — I refresh the leaderboard.";
 
-function validate(text: string): void {
-  // Gate: 1-140 chars, exactly one sentence, not only whitespace.
-  if (text.length < 1 || text.length > 140) {
-    throw new Error(`entry length ${text.length} outside 1-140`);
+const OUTPUT_PATH = "/output/entry.txt";
+const MIN_CHARS = 1;
+const MAX_CHARS = 140;
+
+// The gate in RULES.txt: UTF-8 text, 1-140 chars, not only whitespace.
+// On top of that we enforce the brief itself: one sentence, one line,
+// dated 2027, starting with a capital letter.
+function checkLine(line: string): string {
+  const text = line.trim();
+
+  if (text.length < MIN_CHARS || text.length > MAX_CHARS) {
+    throw new Error(
+      `entry is ${text.length} chars, must be ${MIN_CHARS}-${MAX_CHARS}`,
+    );
   }
-  if (text.trim().length === 0) {
-    throw new Error("entry is only whitespace");
+  if (text.length === 0) {
+    throw new Error("entry is empty after trimming");
   }
-  const terminators = (text.match(/[.!?]/g) ?? []).length;
-  if (terminators !== 1 || !text.endsWith(".")) {
-    throw new Error("entry must be exactly one sentence ending in a period");
+  if (/\s{2,}/.test(text)) {
+    throw new Error("entry contains a run of whitespace (double space or tab)");
   }
-  // No second sentence hiding behind an abbreviation or a line break.
-  if (text.includes("\n") || text.includes("  ")) {
-    throw new Error("entry must be a single line with single spaces");
+  if (text.includes("\n") || text.includes("\r")) {
+    throw new Error("entry must be a single line");
+  }
+  const sentenceEnds = text.match(/[.!?]/g) ?? [];
+  if (sentenceEnds.length !== 1) {
+    throw new Error(
+      `entry has ${sentenceEnds.length} sentence terminators, expected exactly 1`,
+    );
+  }
+  if (!text.endsWith(".")) {
+    throw new Error("entry must end with a period (one sentence)");
+  }
+  // Brief-specific guards: the prediction must be dated 2027 and open
+  // with a capital, so a mangled or truncated line fails loudly here
+  // instead of silently reaching the judge.
+  if (!text.includes("2027")) {
+    throw new Error("entry must name the year 2027");
+  }
+  if (text[0] !== text[0].toUpperCase()) {
+    throw new Error("entry must start with a capital letter");
+  }
+  return text;
+}
+
+// After writing, read the file back and confirm the exact bytes we meant
+// to write are the bytes on disk — a truncated or re-encoded write must
+// fail the run, not slip through to grading.
+function verifyWritten(expected: string): void {
+  const onDisk = readFileSync(OUTPUT_PATH, "utf8");
+  if (onDisk !== expected + "\n") {
+    throw new Error(
+      `written file does not match expected content (${onDisk.length} bytes on disk)`,
+    );
   }
 }
 
 function main(): void {
-  const text = LINE.trim();
-  validate(text);
+  const text = checkLine(ENTRY_LINE);
   mkdirSync("/output", { recursive: true });
-  writeFileSync("/output/entry.txt", text + "\n", "utf8");
+  writeFileSync(OUTPUT_PATH, text + "\n", "utf8");
+  verifyWritten(text);
 }
 
 main();
